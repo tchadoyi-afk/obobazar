@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { supabase, connexion, inscription, uuid } from './supabase'
 import { abonner, charger, demarrer, rafraichir, synchroniser, viderLocal, ajouterOp, ecarterOp, soldeLocal, mouvementsEnAttenteReception } from './store'
 import { fcfa, nb, dateCourte, periodes, kpis } from './util'
+import Articles, { Photo } from './Articles'
 
 const useEtat = () => { const [s, setS] = useState(null); useEffect(() => abonner(setS), []); return s }
 
@@ -88,7 +89,7 @@ function MonStock({ s }) {
   return <>{mesStocks(s).map((st) => (
     <div className="carte" key={st.id}><h3>{st.nom}</h3>
       {s.articles.filter((a) => a.actif).map((a) => ({ a, q: soldeLocal(s, st.id, a.id) })).filter((x) => x.q !== 0).map(({ a, q }) =>
-        <div className="ligne" key={a.id}><span>{a.reference}<small>{a.designation}</small></span><b className={q < 0 ? 'neg' : ''}>{q}</b></div>)}
+        <div className="ligne" key={a.id} style={{ alignItems: 'center' }}><Photo a={a} /><span style={{ flex: 1 }}>{a.reference}<small>{a.designation}</small></span><b className={q < 0 ? 'neg' : ''}>{q}</b></div>)}
       {!s.articles.some((a) => soldeLocal(s, st.id, a.id) !== 0) && <small>Stock vide</small>}
     </div>))}
   </>
@@ -115,7 +116,7 @@ function Vendre({ s }) {
     <label>Article</label>
     <select value={art} onChange={(e) => setArt(e.target.value)} required><option value="">— choisir —</option>
       {dispo.map((x) => <option key={x.id} value={x.id}>{x.reference} · {x.designation} ({soldeLocal(s, stock, x.id)})</option>)}</select>
-    {a && <><label>Quantité</label><input type="number" min="1" max={soldeLocal(s, stock, art)} value={q} onChange={(e) => setQ(e.target.value)} required />
+    {a && <><div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 10 }}><Photo a={a} taille={72} /><small>{a.description || a.designation}</small></div><label>Quantité</label><input type="number" min="1" max={soldeLocal(s, stock, art)} value={q} onChange={(e) => setQ(e.target.value)} required />
       <label>Prix unitaire (minimum {fcfa(a.prix_minimum)})</label><input type="number" min={a.prix_minimum} value={prix} onChange={(e) => setPrix(e.target.value)} required />
       <label>Client (facultatif)</label><input placeholder="Nom" value={cn} onChange={(e) => setCn(e.target.value)} />
       <input style={{ marginTop: 6 }} type="tel" placeholder="Téléphone" value={ct} onChange={(e) => setCt(e.target.value)} />
@@ -201,7 +202,7 @@ function Central({ s }) {
   return <>
     <div className="carte"><h3>{central?.nom}</h3>
       {s.articles.map((a) => ({ a, q: s.soldes.find((x) => x.stock_id === central?.id && x.article_id === a.id)?.quantite || 0 })).filter((x) => x.q).map(({ a, q }) =>
-        <div className="ligne" key={a.id}><span>{a.reference}<small>{a.designation}</small></span><b>{q}</b></div>)}</div>
+        <div className="ligne" key={a.id} style={{ alignItems: 'center' }}><Photo a={a} /><span style={{ flex: 1 }}>{a.reference}<small>{a.designation}</small></span><b>{q}</b></div>)}</div>
     {transit.length > 0 && <div className="carte"><h3>En transit</h3>{transit.map((m) => <div className="ligne" key={m.id}><span>{nomArt(s, m.article_id)} × {m.quantite}<small>→ {nomStock(s, m.stock_dest)} · {dateCourte(m.saisi_le)}</small></span><span className="pastille att">attente</span></div>)}</div>}
     {ecarts.length > 0 && <div className="carte"><h3>Écarts de réception</h3>{ecarts.map((m) => <div className="ligne" key={m.id}><span>{nomArt(s, m.article_id)}<small>envoyé {m.quantite}, reçu {m.quantite_recue} → {nomStock(s, m.stock_dest)}</small></span><span className="pastille ko">écart {m.quantite - (m.quantite_recue || 0)}</span></div>)}</div>}
     <div className="carte"><h3>Contrôle de cohérence</h3>
@@ -278,10 +279,10 @@ function Application({ s }) {
   const onglets = role === 'vendeur'
     ? [['accueil', 'Accueil'], ['vendre', 'Vendre'], ['stock', 'Mon stock'], ['reception', 'Réception'], ['hist', 'Historique']]
     : role === 'gerante'
-      ? [['central', 'Central'], ['gestion', 'Gestion'], ['equipe', 'Équipe'], ['stock', 'Stocks'], ['reception', 'Réception'], ['hist', 'Ventes']]
-      : [['equipe', 'Tableau'], ['central', 'Central'], ['gestion', 'Gestion'], ['comptes', 'Comptes'], ['prix', 'Prix'], ['partages', 'Partagés'], ['stock', 'Stocks'], ['hist', 'Ventes']]
+      ? [['central', 'Central'], ['gestion', 'Gestion'], ['articles', 'Articles'], ['equipe', 'Équipe'], ['stock', 'Stocks'], ['reception', 'Réception'], ['hist', 'Ventes']]
+      : [['equipe', 'Tableau'], ['central', 'Central'], ['gestion', 'Gestion'], ['articles', 'Articles'], ['comptes', 'Comptes'], ['prix', 'Prix'], ['partages', 'Partagés'], ['stock', 'Stocks'], ['hist', 'Ventes']]
   const [t, setT] = useState(onglets[0][0])
-  const vue = { accueil: Accueil, vendre: Vendre, stock: MonStock, reception: Reception, hist: Historique, central: Central, gestion: Gestion, equipe: Equipe, comptes: Comptes, prix: Prix, partages: StocksPartages }[t]
+  const vue = { accueil: Accueil, vendre: Vendre, stock: MonStock, reception: Reception, hist: Historique, central: Central, gestion: Gestion, articles: Articles, equipe: Equipe, comptes: Comptes, prix: Prix, partages: StocksPartages }[t]
   const V = vue
   const att = s.outbox.filter((o) => o.statut === 'attente').length; const rej = s.outbox.filter((o) => o.statut === 'rejetee').length
   return <>

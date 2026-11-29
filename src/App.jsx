@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { supabase, connexion, inscription, uuid } from './supabase'
 import { abonner, charger, demarrer, rafraichir, synchroniser, viderLocal, ajouterOp, ecarterOp, soldeLocal, mouvementsEnAttenteReception } from './store'
-import { fcfa, nb, dateCourte, periodes, kpis } from './util'
+import { fcfa, nb, dateCourte, periodes, kpis, fenetres, caEntre, sept_jours } from './util'
+import { Icone, useCompteur, Toast, notifier } from './ui'
 import Articles, { Photo } from './Articles'
 
 const useEtat = () => { const [s, setS] = useState(null); useEffect(() => abonner(setS), []); return s }
@@ -24,9 +25,11 @@ function Connexion() {
     setOcc(false)
   }
   return (
-    <div className="centre">
+    <div className="ecran-login">
+      <div className="sceau">Ob</div>
+      <h1>ObObazaR</h1>
+      <p className="sous">Votre stock et vos ventes, partout.</p>
       <div className="carte">
-        <h2>ObObazaR</h2>
         <form onSubmit={envoyer}>
           {mode === 'inscription' && <>
             <label>Nom</label><input value={f.nom} onChange={m('nom')} required />
@@ -38,7 +41,7 @@ function Connexion() {
             : <><label>Téléphone ou e-mail</label><input value={f.identifiant} onChange={m('identifiant')} autoCapitalize="none" required /></>}
           <label>Mot de passe (6 caractères minimum)</label><input type="password" value={f.motdepasse} onChange={m('motdepasse')} minLength={6} required />
           {msg && <div className={'msg ' + (msg.ok ? 'ok' : 'ko')}>{msg.t}</div>}
-          <p><button disabled={occ} style={{ width: '100%' }}>{mode === 'connexion' ? 'Se connecter' : 'Créer mon compte'}</button></p>
+          <p><button className="or" disabled={occ} style={{ width: '100%' }}>{occ ? 'Un instant…' : mode === 'connexion' ? 'Se connecter' : 'Créer mon compte'}</button></p>
         </form>
         <button className="sec" style={{ width: '100%' }} onClick={() => { setMode(mode === 'connexion' ? 'inscription' : 'connexion'); setMsg(null) }}>
           {mode === 'connexion' ? 'Pas de compte ? S’inscrire' : 'J’ai déjà un compte'}
@@ -50,21 +53,27 @@ function Connexion() {
 
 /* ---------- Composants communs ---------- */
 const Kpis = ({ ventes, couts, titre }) => {
-  const P = periodes(); const [p, setP] = useState('Aujourd_hui')
-  const k = kpis(ventes, P[p], couts)
-  return (
-    <div className="carte">
-      <h3>{titre || 'Tableau de bord'}</h3>
-      <div className="onglets">{Object.keys(P).map((x) => <button key={x} className={p === x ? 'actif' : ''} onClick={() => setP(x)}>{x.replace('_', '’')}</button>)}</div>
-      <div className="grille">
-        <div className="kpi"><span>Chiffre d’affaires</span><b>{fcfa(k.ca)}</b></div>
-        <div className="kpi"><span>Ventes</span><b>{nb(k.ventes)}</b></div>
-        <div className="kpi"><span>Articles vendus</span><b>{nb(k.qte)}</b></div>
-        <div className="kpi"><span>Panier moyen</span><b>{fcfa(k.panier)}</b></div>
-        {k.marge !== null && <div className="kpi" style={{ gridColumn: '1/3' }}><span>Marge brute</span><b>{fcfa(k.marge)}</b></div>}
-      </div>
+  const F = fenetres(); const [p, setP] = useState('Aujourd_hui')
+  const k = kpis(ventes, F[p].de, couts)
+  const avant = F[p].avant ? caEntre(ventes, F[p].avant[0], F[p].avant[1]) : null
+  const delta = avant === null ? null : avant === 0 ? (k.ca > 0 ? 100 : 0) : ((k.ca - avant) / avant) * 100
+  const affiche = useCompteur(k.ca)
+  const jours = sept_jours(ventes); const max = Math.max(1, ...jours.map((x) => x.ca))
+  return <>
+    <div className="hero">
+      <h3>{titre || 'Chiffre d’affaires'}</h3>
+      <div className="segments">{Object.keys(F).map((x) => <button key={x} className={p === x ? 'actif' : ''} onClick={() => setP(x)}>{x.replace('_', '’')}</button>)}</div>
+      <div className="gros">{Math.round(affiche).toLocaleString('fr-FR')}<small>FCFA</small></div>
+      {delta !== null && <span className={'delta ' + (delta > 0 ? 'hausse' : delta < 0 ? 'baisse' : '')}>{delta > 0 ? '▲' : delta < 0 ? '▼' : '•'} {Math.abs(Math.round(delta))} % par rapport à {p === 'Aujourd_hui' ? 'hier' : p === 'Semaine' ? 'la semaine dernière' : 'le mois dernier'}</span>}
+      <div className="barres" aria-label="Chiffre d’affaires des 7 derniers jours">{jours.map((x, i) => <div key={i} className={x.auj ? 'auj' : ''}><i style={{ height: Math.max(4, (x.ca / max) * 100) + '%', animationDelay: i * 60 + 'ms' }} title={fcfa(x.ca)} /><span>{x.label}</span></div>)}</div>
     </div>
-  )
+    <div className="grille">
+      <div className="kpi"><span>Ventes</span><b>{nb(k.ventes)}</b></div>
+      <div className="kpi"><span>Articles</span><b>{nb(k.qte)}</b></div>
+      <div className="kpi"><span>Panier moyen</span><b>{nb(k.panier)}</b></div>
+      {k.marge !== null && <div className="kpi large"><span>Marge brute</span><b>{fcfa(k.marge)}</b></div>}
+    </div>
+  </>
 }
 const nomArt = (s, id) => { const a = s.articles.find((x) => x.id === id); return a ? `${a.reference} · ${a.designation || a.categorie}` : '?' }
 const nomStock = (s, id) => s.stocks.find((x) => x.id === id)?.nom || '—'
@@ -89,7 +98,7 @@ function MonStock({ s }) {
   return <>{mesStocks(s).map((st) => (
     <div className="carte" key={st.id}><h3>{st.nom}</h3>
       {s.articles.filter((a) => a.actif).map((a) => ({ a, q: soldeLocal(s, st.id, a.id) })).filter((x) => x.q !== 0).map(({ a, q }) =>
-        <div className="ligne" key={a.id} style={{ alignItems: 'center' }}><Photo a={a} /><span style={{ flex: 1 }}>{a.reference}<small>{a.designation}</small></span><b className={q < 0 ? 'neg' : ''}>{q}</b></div>)}
+        <div className="ligne" key={a.id} style={{ alignItems: 'center' }}><Photo a={a} /><span style={{ flex: 1 }}>{a.reference}<small>{a.designation}</small></span><span className={'qte ' + (q <= 0 ? 'zero' : q <= 3 ? 'bas' : '')}>{q}</span></div>)}
       {!s.articles.some((a) => soldeLocal(s, st.id, a.id) !== 0) && <small>Stock vide</small>}
     </div>))}
   </>
@@ -108,7 +117,7 @@ function Vendre({ s }) {
     if (Number(prix) < Number(a.prix_minimum)) return setMsg({ ok: false, t: `Prix minimum : ${fcfa(a.prix_minimum)}` })
     if (q > soldeLocal(s, stock, art)) return setMsg({ ok: false, t: 'Quantité supérieure au stock' })
     await ajouterOp('vente', { p_stock: stock, p_article: art, p_quantite: Number(q), p_prix: Number(prix), p_client_nom: cn || null, p_client_telephone: ct || null, p_client_ville: cv || null, p_vendu_le: new Date().toISOString() })
-    setMsg({ ok: true, t: 'Vente enregistrée' }); setArt(''); setQ(1); setCn(''); setCt(''); setCv('')
+    notifier('Vente enregistrée · ' + fcfa(q * prix)); setMsg(null); setArt(''); setQ(1); setCn(''); setCt(''); setCv('')
   }
   return <form className="carte" onSubmit={valider}>
     <h3>Nouvelle vente</h3>
@@ -121,9 +130,9 @@ function Vendre({ s }) {
       <label>Client (facultatif)</label><input placeholder="Nom" value={cn} onChange={(e) => setCn(e.target.value)} />
       <input style={{ marginTop: 6 }} type="tel" placeholder="Téléphone" value={ct} onChange={(e) => setCt(e.target.value)} />
       <input style={{ marginTop: 6 }} placeholder="Ville" value={cv} onChange={(e) => setCv(e.target.value)} />
-      <p><b>Total : {fcfa(q * prix)}</b></p></>}
+      <div className="total"><span>Total</span><b>{fcfa(q * prix)}</b></div></>}
     {msg && <div className={'msg ' + (msg.ok ? 'ok' : 'ko')}>{msg.t}</div>}
-    <button disabled={!a} style={{ width: '100%' }}>Enregistrer la vente</button>
+    <button className="or" disabled={!a} style={{ width: '100%' }}>Enregistrer la vente</button>
   </form>
 }
 function Reception({ s }) {
@@ -135,7 +144,7 @@ function Reception({ s }) {
     <b>{nomArt(s, m.article_id)}</b><br /><small>{m.quantite} envoyé(s) vers {nomStock(s, m.stock_dest)} · {dateCourte(m.saisi_le)}</small>
     <label>Quantité réellement reçue</label>
     <input type="number" min="0" max={m.quantite} value={vals[m.id] ?? m.quantite} onChange={(e) => setVals({ ...vals, [m.id]: e.target.value })} />
-    <p><button onClick={() => ajouterOp('reception', { p_mouvement: m.id, p_quantite_recue: Number(vals[m.id] ?? m.quantite) })}>Confirmer la réception</button></p>
+    <p><button className="or" onClick={() => { ajouterOp('reception', { p_mouvement: m.id, p_quantite_recue: Number(vals[m.id] ?? m.quantite) }); notifier('Réception confirmée') }}>Confirmer la réception</button></p>
   </div>)}</>
 }
 function Historique({ s }) {
@@ -159,7 +168,7 @@ function useAppel(s) {
     if (!navigator.onLine) return setMsg({ ok: false, t: 'Cette action nécessite une connexion' })
     const { error } = await supabase.rpc(fn, { p_id: uuid(), ...args })
     if (error) return setMsg({ ok: false, t: error.message })
-    setMsg({ ok: true, t: okTxt }); await rafraichir(); return true
+    notifier(okTxt); await rafraichir(); return true
   }
   return [msg, appel]
 }
@@ -202,7 +211,7 @@ function Central({ s }) {
   return <>
     <div className="carte"><h3>{central?.nom}</h3>
       {s.articles.map((a) => ({ a, q: s.soldes.find((x) => x.stock_id === central?.id && x.article_id === a.id)?.quantite || 0 })).filter((x) => x.q).map(({ a, q }) =>
-        <div className="ligne" key={a.id} style={{ alignItems: 'center' }}><Photo a={a} /><span style={{ flex: 1 }}>{a.reference}<small>{a.designation}</small></span><b>{q}</b></div>)}</div>
+        <div className="ligne" key={a.id} style={{ alignItems: 'center' }}><Photo a={a} /><span style={{ flex: 1 }}>{a.reference}<small>{a.designation}</small></span><span className={'qte ' + (q <= 3 ? 'bas' : '')}>{q}</span></div>)}</div>
     {transit.length > 0 && <div className="carte"><h3>En transit</h3>{transit.map((m) => <div className="ligne" key={m.id}><span>{nomArt(s, m.article_id)} × {m.quantite}<small>→ {nomStock(s, m.stock_dest)} · {dateCourte(m.saisi_le)}</small></span><span className="pastille att">attente</span></div>)}</div>}
     {ecarts.length > 0 && <div className="carte"><h3>Écarts de réception</h3>{ecarts.map((m) => <div className="ligne" key={m.id}><span>{nomArt(s, m.article_id)}<small>envoyé {m.quantite}, reçu {m.quantite_recue} → {nomStock(s, m.stock_dest)}</small></span><span className="pastille ko">écart {m.quantite - (m.quantite_recue || 0)}</span></div>)}</div>}
     <div className="carte"><h3>Contrôle de cohérence</h3>
@@ -216,7 +225,7 @@ function Equipe({ s }) {
   const vendeurs = s.profils.filter((p) => p.role === 'vendeur' && p.statut === 'valide')
   const ventes = sel ? s.ventes.filter((v) => v.vendeur_id === sel) : s.ventes
   return <>
-    <div className="carte"><h3>Vendeur</h3><select value={sel} onChange={(e) => setSel(e.target.value)}><option value="">Consolidé (tous)</option>
+    <div className="carte" style={{ padding: 10 }}><select aria-label="Vendeur" value={sel} onChange={(e) => setSel(e.target.value)}><option value="">Consolidé (tous)</option>
       {vendeurs.map((p) => <option key={p.id} value={p.id}>{p.prenom} {p.nom}</option>)}</select></div>
     <Kpis ventes={ventes} couts={owner ? s.couts : null} titre={sel ? nomPers(s, sel) : 'Consolidé'} />
     {!sel && <div className="carte"><h3>Classement du mois</h3>{vendeurs.map((p) => ({ p, k: kpis(s.ventes.filter((v) => v.vendeur_id === p.id), periodes().Mois) })).sort((a, b) => b.k.ca - a.k.ca).map(({ p, k }) =>
@@ -285,14 +294,24 @@ function Application({ s }) {
   const vue = { accueil: Accueil, vendre: Vendre, stock: MonStock, reception: Reception, hist: Historique, central: Central, gestion: Gestion, articles: Articles, equipe: Equipe, comptes: Comptes, prix: Prix, partages: StocksPartages }[t]
   const V = vue
   const att = s.outbox.filter((o) => o.statut === 'attente').length; const rej = s.outbox.filter((o) => o.statut === 'rejetee').length
+  const ROLE = { vendeur: 'Vendeur', gerante: 'Gérante', proprietaire: 'Propriétaire' }
+  const recep = mouvementsEnAttenteReception(s).filter((m) => mesStocks(s).some((x) => x.id === m.stock_dest)).length
+  const badges = { reception: recep, hist: rej }
+  const icones = { accueil: 'accueil', vendre: 'vendre', stock: 'stock', reception: 'reception', hist: 'hist', central: 'central', gestion: 'gestion', articles: 'articles', equipe: 'equipe', comptes: 'comptes', prix: 'prix', partages: 'partages' }
   return <>
-    <header><div><b>ObObazaR</b><br /><small>{s.profil.prenom} {s.profil.nom} · {role}</small></div>
-      <button className="sec pet" onClick={async () => { await supabase.auth.signOut(); await viderLocal() }}>Quitter</button></header>
-    {!s.enLigne && <div className="bandeau hors">Hors ligne — {att} opération(s) en attente, envoi dès le retour du réseau</div>}
-    {s.enLigne && att > 0 && <div className="bandeau sync">{s.synchro ? 'Synchronisation…' : `${att} opération(s) à envoyer`}</div>}
-    {rej > 0 && <div className="bandeau err">{rej} opération(s) refusée(s) — voir Historique</div>}
-    <main><V s={s} /></main>
-    <nav>{onglets.map(([k, l]) => <button key={k} className={t === k ? 'actif' : ''} onClick={() => setT(k)}>{l}</button>)}</nav>
+    <header>
+      <div className="marque"><div className="sceau">{(s.profil.prenom || '?')[0].toUpperCase()}</div><div><b>ObObazaR</b><small>{s.profil.prenom} {s.profil.nom} · {ROLE[role]}</small></div></div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <span className="etat-reseau"><span className={'point' + (s.enLigne ? '' : ' hors')} />{s.enLigne ? (s.synchro ? 'Envoi…' : 'En ligne') : 'Hors ligne'}</span>
+        <button className="quitter" onClick={async () => { await supabase.auth.signOut(); await viderLocal() }}>Quitter</button>
+      </div>
+    </header>
+    {!s.enLigne && <div className="bandeau hors">Hors ligne : {att} opération(s) en attente, envoi automatique au retour du réseau.</div>}
+    {s.enLigne && att > 0 && <div className="bandeau sync">{s.synchro ? 'Envoi en cours…' : `${att} opération(s) à envoyer`}</div>}
+    {rej > 0 && <div className="bandeau err">{rej} opération(s) refusée(s) : voir l’historique.</div>}
+    <main><div className="page" key={t}><V s={s} /></div></main>
+    <nav>{onglets.map(([k, l]) => <button key={k} className={t === k ? 'actif' : ''} onClick={() => setT(k)}><Icone nom={icones[k]} />{l}{badges[k] > 0 && <span className="pastille-nav">{badges[k]}</span>}</button>)}</nav>
+    <Toast />
   </>
 }
 

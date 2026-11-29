@@ -97,9 +97,9 @@ export default function Articles({ s }) {
     <div className="carte"><button style={{ width: '100%' }} onClick={() => setEdition('nouveau')}>+ Nouvel article</button>
       <input style={{ marginTop: 10 }} placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
     <div className="carte"><h3>Articles ({liste.length})</h3>{liste.map((a) => <div className="ligne" key={a.id} style={{ alignItems: 'center', opacity: a.actif ? 1 : .5 }}>
-      <Photo a={a} taille={52} />
+      <Photo a={a} taille={60} />
       <span style={{ flex: 1 }}>{a.reference} · {a.designation}<small>{a.categorie}{a.prix_minimum != null ? ' · min ' + fcfa(a.prix_minimum) : ' · prix à fixer'}</small>{a.description && <small>{a.description}</small>}</span>
-      <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><button className="pet" onClick={() => setEdition(a)}>Modifier</button>
+      <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 84 }}><button className="pet" onClick={() => setEdition(a)}>Modifier</button>
         <button className="pet sec" onClick={() => basculer(a)}>{a.actif ? 'Retirer' : 'Réactiver'}</button></span></div>)}</div>
   </>
 }

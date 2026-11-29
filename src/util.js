@@ -19,3 +19,20 @@ export function kpis(ventes, depuis, couts) {
   }
   return { ventes: v.length, qte, ca, marge, panier: v.length ? ca / v.length : 0 }
 }
+
+const ajouter = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x }
+export function fenetres() {
+  const j = debut(new Date()); const sem = ajouter(j, -((j.getDay() + 6) % 7)); const mois = new Date(j.getFullYear(), j.getMonth(), 1)
+  return {
+    Aujourd_hui: { de: j, avant: [ajouter(j, -1), j] },
+    Semaine: { de: sem, avant: [ajouter(sem, -7), sem] },
+    Mois: { de: mois, avant: [new Date(j.getFullYear(), j.getMonth() - 1, 1), mois] },
+    Tout: { de: new Date(0), avant: null }
+  }
+}
+export const caEntre = (ventes, a, b) => ventes.filter((x) => { const d = new Date(x.vendu_le); return d >= a && (!b || d < b) }).reduce((s, x) => s + x.quantite * Number(x.prix_unitaire), 0)
+export function sept_jours(ventes) {
+  const j = debut(new Date()); const out = []
+  for (let i = 6; i >= 0; i--) { const d = ajouter(j, -i); out.push({ label: d.toLocaleDateString('fr-FR', { weekday: 'narrow' }), ca: caEntre(ventes, d, ajouter(d, 1)), auj: i === 0 }) }
+  return out
+}

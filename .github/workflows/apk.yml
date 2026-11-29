@@ -1,0 +1,27 @@
+name: Construire l'APK Android
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci || npm install
+      - run: npm run build
+      - run: npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+      - run: npx cap add android && npx cap sync android
+      - name: Compiler l'APK (signé avec la clé de debug, suffisant pour une installation directe)
+        run: cd android && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: obobazar-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
+      - name: Publier le lien de téléchargement
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with: { files: android/app/build/outputs/apk/debug/app-debug.apk }

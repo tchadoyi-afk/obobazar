@@ -4,6 +4,7 @@ import { abonner, charger, demarrer, rafraichir, synchroniser, viderLocal, ajout
 import { fcfa, nb, dateCourte, periodes, kpis, fenetres, caEntre, sept_jours } from './util'
 import { Icone, useCompteur, Toast, notifier } from './ui'
 import Articles, { Photo } from './Articles'
+import { Classement, Versements, Activite, Catalogue } from './Suivi'
 
 const useEtat = () => { const [s, setS] = useState(null); useEffect(() => abonner(setS), []); return s }
 
@@ -84,6 +85,9 @@ const mesStocks = (s) => {
   return s.stocks
 }
 
+// Stocks depuis lesquels la personne peut vendre (son stock individuel ou un stock partagé dont elle est membre) — vendeurs ET gérante.
+const stocksVente = (s) => { const ids = s.membres.filter((m) => m.user_id === s.profil?.id).map((m) => m.stock_id); return s.stocks.filter((x) => x.type !== 'central' && ids.includes(x.id)) }
+
 /* ---------- Vendeur ---------- */
 function Accueil({ s }) {
   const mes = mesStocks(s).map((x) => x.id)
@@ -92,6 +96,7 @@ function Accueil({ s }) {
   return <>
     {att.length > 0 && <div className="msg" style={{ background: '#fef3c7' }}>{att.length} réception(s) à confirmer — onglet « Réception »</div>}
     <Kpis ventes={s.profil.role === 'vendeur' ? s.ventes.filter((v) => v.vendeur_id === s.profil.id) : ventes} titre="Mes ventes" />
+    <Classement s={s} />
   </>
 }
 function MonStock({ s }) {
@@ -104,7 +109,7 @@ function MonStock({ s }) {
   </>
 }
 function Vendre({ s }) {
-  const stocks = mesStocks(s).filter((x) => x.type !== 'central')
+  const stocks = stocksVente(s)
   const [stock, setStock] = useState(stocks[0]?.id || '')
   const [art, setArt] = useState(''); const [q, setQ] = useState(1); const [prix, setPrix] = useState('')
   const [cn, setCn] = useState(''); const [ct, setCt] = useState(''); const [cv, setCv] = useState(''); const [msg, setMsg] = useState(null)
@@ -156,7 +161,7 @@ function Historique({ s }) {
       <span>{o.kind === 'vente' ? `Vente · ${nomArt(s, o.args.p_article)} × ${o.args.p_quantite}` : o.kind}<small>{dateCourte(o.cree)}{o.erreur ? ' — ' + o.erreur : ''}</small></span>
       <span>{o.statut === 'rejetee' ? <button className="pet dng" onClick={() => ecarterOp(o.id)}>Écarter</button> : <span className="pastille att">en attente</span>}</span></div>)}</div>}
     <div className="carte"><h3>Ventes</h3>{ventes.map((v) => <div className="ligne" key={v.id}>
-      <span>{nomArt(s, v.article_id)} × {v.quantite}<small>{dateCourte(v.vendu_le)} · {nomPers(s, v.vendeur_id)}{v.client_nom ? ' · ' + v.client_nom : ''}</small></span><b>{fcfa(v.quantite * v.prix_unitaire)}</b></div>)}
+      <span>{nomArt(s, v.article_id)} × {v.quantite}<small>{dateCourte(v.vendu_le)} · {nomPers(s, v.vendeur_id)}{v.client_nom ? ' · ' + v.client_nom : ''}</small></span><span style={{ textAlign: 'right' }}><b>{fcfa(v.quantite * v.prix_unitaire)}</b>{v.client_telephone && <><br /><a className="pet sec" style={{ fontSize: 12 }} target="_blank" rel="noreferrer" href={'https://wa.me/' + String(v.client_telephone).replace(/\D/g, '') + '?text=' + encodeURIComponent(`Bonjour${v.client_nom ? ' ' + v.client_nom : ''}, merci pour votre achat : ${v.quantite} × ${nomArt(s, v.article_id)} — ${fcfa(v.quantite * v.prix_unitaire)}. ObObazaR`)}>Reçu WhatsApp</a></>}</span></div>)}
       {!ventes.length && <small>Aucune vente</small>}</div></>
 }
 
@@ -228,8 +233,7 @@ function Equipe({ s }) {
     <div className="carte" style={{ padding: 10 }}><select aria-label="Vendeur" value={sel} onChange={(e) => setSel(e.target.value)}><option value="">Consolidé (tous)</option>
       {vendeurs.map((p) => <option key={p.id} value={p.id}>{p.prenom} {p.nom}</option>)}</select></div>
     <Kpis ventes={ventes} couts={owner ? s.couts : null} titre={sel ? nomPers(s, sel) : 'Consolidé'} />
-    {!sel && <div className="carte"><h3>Classement du mois</h3>{vendeurs.map((p) => ({ p, k: kpis(s.ventes.filter((v) => v.vendeur_id === p.id), periodes().Mois) })).sort((a, b) => b.k.ca - a.k.ca).map(({ p, k }) =>
-      <div className="ligne" key={p.id}><span>{p.prenom} {p.nom}<small>{k.ventes} ventes · {k.qte} articles</small></span><b>{fcfa(k.ca)}</b></div>)}</div>}
+    {!sel && <Classement s={s} />}
   </>
 }
 
@@ -286,24 +290,25 @@ function StocksPartages({ s }) {
 function Application({ s }) {
   const role = s.profil.role
   const onglets = role === 'vendeur'
-    ? [['accueil', 'Accueil'], ['vendre', 'Vendre'], ['stock', 'Mon stock'], ['reception', 'Réception'], ['hist', 'Historique']]
+    ? [['accueil', 'Accueil'], ['vendre', 'Vendre'], ['stock', 'Mon stock'], ['versements', 'Versement'], ['catalogue', 'Catalogue'], ['reception', 'Réception'], ['hist', 'Historique']]
     : role === 'gerante'
-      ? [['central', 'Central'], ['gestion', 'Gestion'], ['articles', 'Articles'], ['equipe', 'Équipe'], ['stock', 'Stocks'], ['reception', 'Réception'], ['hist', 'Ventes']]
-      : [['equipe', 'Tableau'], ['central', 'Central'], ['gestion', 'Gestion'], ['articles', 'Articles'], ['comptes', 'Comptes'], ['prix', 'Prix'], ['partages', 'Partagés'], ['stock', 'Stocks'], ['hist', 'Ventes']]
+      ? [['central', 'Central'], ['vendre', 'Vendre'], ['versements', 'Versements'], ['gestion', 'Gestion'], ['articles', 'Articles'], ['equipe', 'Équipe'], ['activite', 'Activité'], ['stock', 'Stocks'], ['reception', 'Réception'], ['hist', 'Ventes']]
+      : [['equipe', 'Tableau'], ['central', 'Central'], ['versements', 'Versements'], ['activite', 'Activité'], ['gestion', 'Gestion'], ['articles', 'Articles'], ['comptes', 'Comptes'], ['prix', 'Prix'], ['partages', 'Partagés'], ['stock', 'Stocks'], ['hist', 'Ventes']]
   const [t, setT] = useState(onglets[0][0])
-  const vue = { accueil: Accueil, vendre: Vendre, stock: MonStock, reception: Reception, hist: Historique, central: Central, gestion: Gestion, articles: Articles, equipe: Equipe, comptes: Comptes, prix: Prix, partages: StocksPartages }[t]
+  const vue = { accueil: Accueil, vendre: Vendre, stock: MonStock, reception: Reception, hist: Historique, central: Central, gestion: Gestion, articles: Articles, equipe: Equipe, comptes: Comptes, prix: Prix, partages: StocksPartages, versements: Versements, activite: Activite, catalogue: Catalogue }[t]
   const V = vue
   const att = s.outbox.filter((o) => o.statut === 'attente').length; const rej = s.outbox.filter((o) => o.statut === 'rejetee').length
   const ROLE = { vendeur: 'Vendeur', gerante: 'Gérante', proprietaire: 'Propriétaire' }
   const recep = mouvementsEnAttenteReception(s).filter((m) => mesStocks(s).some((x) => x.id === m.stock_dest)).length
-  const badges = { reception: recep, hist: rej }
-  const icones = { accueil: 'accueil', vendre: 'vendre', stock: 'stock', reception: 'reception', hist: 'hist', central: 'central', gestion: 'gestion', articles: 'articles', equipe: 'equipe', comptes: 'comptes', prix: 'prix', partages: 'partages' }
+  const aValider = role === 'vendeur' ? 0 : s.versements.filter((v) => v.statut === 'en_attente' && v.vendeur_id !== s.profil.id).length
+  const badges = { reception: recep, hist: rej, versements: aValider }
+  const icones = { accueil: 'accueil', vendre: 'vendre', stock: 'stock', reception: 'reception', hist: 'hist', central: 'central', gestion: 'gestion', articles: 'articles', equipe: 'equipe', comptes: 'comptes', prix: 'prix', partages: 'partages', versements: 'prix', activite: 'hist', catalogue: 'articles' }
   return <>
     <header>
       <div className="marque"><div className="sceau">{(s.profil.prenom || '?')[0].toUpperCase()}</div><div><b>ObObazaR</b><small>{s.profil.prenom} {s.profil.nom} · {ROLE[role]}</small></div></div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <span className="etat-reseau"><span className={'point' + (s.enLigne ? '' : ' hors')} />{s.enLigne ? (s.synchro ? 'Envoi…' : 'En ligne') : 'Hors ligne'}</span>
-        <button className="quitter" onClick={async () => { await supabase.auth.signOut(); await viderLocal() }}>Quitter</button>
+        <button className="quitter" onClick={async () => { sessionStorage.removeItem('trace'); await supabase.auth.signOut(); await viderLocal() }}>Quitter</button>
       </div>
     </header>
     {!s.enLigne && <div className="bandeau hors">Hors ligne : {att} opération(s) en attente, envoi automatique au retour du réseau.</div>}
@@ -317,6 +322,8 @@ function Application({ s }) {
 
 export default function App() {
   const s = useEtat(); const [session, setSession] = useState(undefined)
+  const statut = s?.profil?.statut
+  useEffect(() => { if (statut === 'valide' && !sessionStorage.getItem('trace')) { sessionStorage.setItem('trace', '1'); supabase.rpc('tracer', { p_action: 'connexion' }).then(() => {}, () => {}) } }, [statut])
   useEffect(() => {
     charger().then(() => {
       demarrer()

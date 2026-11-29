@@ -3,7 +3,7 @@ import { supabase, uuid } from './supabase'
 
 // ---------- Cache local (IndexedDB) ----------
 const VIDE = { profil: null, profils: [], articles: [], couts: [], stocks: [], membres: [],
-  soldes: [], mouvements: [], ventes: [], coherence: [], maj: null }
+  soldes: [], mouvements: [], ventes: [], coherence: [], versements: [], comptes: [], classement: [], audit: [], photos: [], maj: null }
 
 let etat = { ...VIDE, outbox: [], enLigne: navigator.onLine, synchro: false, erreur: null }
 const abonnes = new Set()
@@ -19,8 +19,8 @@ export async function charger() {
   notifier()
 }
 const sauverCache = () => {
-  const { profil, profils, articles, couts, stocks, membres, soldes, mouvements, ventes, coherence, maj: m } = etat
-  return set('cache', { profil, profils, articles, couts, stocks, membres, soldes, mouvements, ventes, coherence, maj: m })
+  const { profil, profils, articles, couts, stocks, membres, soldes, mouvements, ventes, coherence, versements, comptes, classement, audit, photos, maj: m } = etat
+  return set('cache', { profil, profils, articles, couts, stocks, membres, soldes, mouvements, ventes, coherence, versements, comptes, classement, audit, photos, maj: m })
 }
 const sauverOutbox = () => set('outbox', etat.outbox)
 
@@ -40,17 +40,23 @@ export async function rafraichir() {
     const [profil] = await sel(supabase.from('profiles').select('*').eq('id', user.id))
     const p = { profil: profil || null }
     if (profil && profil.statut === 'valide') {
-      const [profils, articles, stocks, membres, soldes, mouvements, ventes] = await Promise.all([
+      const debutMois = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()
+      const [profils, articles, stocks, membres, soldes, mouvements, ventes, versements, comptes, classement, photos] = await Promise.all([
         sel(supabase.from('profiles').select('*')),
         sel(supabase.from('articles').select('*').order('reference')),
         sel(supabase.from('stocks').select('*')),
         sel(supabase.from('stock_membres').select('*')),
         sel(supabase.from('solde_stock').select('*')),
         sel(supabase.from('mouvements').select('*').order('saisi_le', { ascending: false }).limit(500)),
-        sel(supabase.from('ventes').select('*').order('vendu_le', { ascending: false }).limit(2000))
+        sel(supabase.from('ventes').select('*').order('vendu_le', { ascending: false }).limit(2000)),
+        sel(supabase.from('versements').select('*').order('cree_le', { ascending: false }).limit(500)).catch(() => []),
+        sel(supabase.from('compte_vendeur').select('*')).catch(() => []),
+        sel(supabase.rpc('classement', { p_debut: debutMois })).catch(() => []),
+        sel(supabase.from('article_photos').select('*').order('cree_le')).catch(() => [])
       ])
-      Object.assign(p, { profils, articles, stocks, membres, soldes, mouvements, ventes })
+      Object.assign(p, { profils, articles, stocks, membres, soldes, mouvements, ventes, versements, comptes, classement, photos })
       if (profil.role === 'proprietaire') {
+        p.audit = await sel(supabase.from('journal_audit').select('*').order('at', { ascending: false }).limit(300)).catch(() => [])
         p.couts = await sel(supabase.from('article_couts').select('*')).catch(() => [])
       }
       if (profil.role !== 'vendeur') {
@@ -70,7 +76,8 @@ const RPC = {
   vente: 'enregistrer_vente',
   sortie: 'enregistrer_sortie',
   retour: 'enregistrer_retour',
-  reception: 'confirmer_reception'
+  reception: 'confirmer_reception',
+  versement: 'enregistrer_versement'
 }
 
 export async function ajouterOp(kind, args) {

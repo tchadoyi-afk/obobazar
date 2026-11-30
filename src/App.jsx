@@ -96,7 +96,6 @@ function Accueil({ s }) {
   return <>
     {att.length > 0 && <div className="msg" style={{ background: '#fef3c7' }}>{att.length} réception(s) à confirmer — onglet « Réception »</div>}
     <Kpis ventes={s.profil.role === 'vendeur' ? s.ventes.filter((v) => v.vendeur_id === s.profil.id) : ventes} titre="Mes ventes" />
-    <Classement s={s} />
   </>
 }
 function MonStock({ s }) {

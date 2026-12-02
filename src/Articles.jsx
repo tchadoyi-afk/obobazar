@@ -1,7 +1,9 @@
 import React, { useState } from 'react'
 import { supabase, uuid } from './supabase'
 import { rafraichir } from './store'
-import { fcfa } from './util'
+import { fcfa, filtrer, categoriesDe } from './util'
+import { Filtre, Vide, Icone } from './ui'
+import { useRetour } from './retour'
 
 // Réduit la photo (800 px max, JPEG) pour économiser le stockage et les données mobiles.
 export async function reduirePhoto(fichier, max = 800) {
@@ -83,23 +85,25 @@ function Formulaire({ s, article, fermer }) {
     </>}
     {!article && <><label>Quantité reçue (ajoutée au stock central, facultatif)</label><input type="number" min="0" value={f.quantite} onChange={m('quantite')} /></>}
     {msg && <div className={'msg ' + (msg.ok ? 'ok' : 'ko')}>{msg.t}</div>}
-    <p style={{ display: 'flex', gap: 8 }}><button disabled={occ} style={{ flex: 1 }}>{occ ? 'Enregistrement…' : 'Enregistrer'}</button><button type="button" className="sec" onClick={fermer}>Annuler</button></p>
+    <p style={{ display: 'flex', gap: 8 }}><button disabled={occ} className={occ ? 'occ' : ''} style={{ flex: 1 }}>{occ ? <><i className="spin" />Enregistrement…</> : 'Enregistrer'}</button><button type="button" className="sec" onClick={fermer}>Annuler</button></p>
   </form>
 }
 
 export default function Articles({ s }) {
   const [edition, setEdition] = useState(null) // null | 'nouveau' | article
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(''); const [cat, setCat] = useState('')
+  useRetour(!!edition, () => setEdition(null))
   if (edition) return <Formulaire s={s} article={edition === 'nouveau' ? null : edition} fermer={() => setEdition(null)} />
-  const liste = s.articles.filter((a) => (a.reference + a.designation + a.categorie + (a.description || '')).toLowerCase().includes(q.toLowerCase()))
+  const liste = filtrer(s.articles, q, cat)
   const basculer = async (a) => { await supabase.from('articles').update({ actif: !a.actif }).eq('id', a.id); rafraichir() }
   return <>
-    <div className="carte"><button style={{ width: '100%' }} onClick={() => setEdition('nouveau')}>+ Nouvel article</button>
-      <input style={{ marginTop: 10 }} placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+    <div className="carte"><button className="or" style={{ width: '100%' }} onClick={() => setEdition('nouveau')}>+ Nouvel article</button></div>
+    <Filtre q={q} setQ={setQ} cat={cat} setCat={setCat} categories={categoriesDe(s.articles)} />
     <div className="carte"><h3>Articles ({liste.length})</h3>{liste.map((a) => <div className="ligne" key={a.id} style={{ alignItems: 'center', opacity: a.actif ? 1 : .5 }}>
       <Photo a={a} taille={60} />
       <span style={{ flex: 1 }}>{a.reference} · {a.designation}<small>{a.categorie}{a.prix_minimum != null ? ' · min ' + fcfa(a.prix_minimum) : ' · prix à fixer'}</small>{a.description && <small>{a.description}</small>}</span>
       <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 84 }}><button className="pet" onClick={() => setEdition(a)}>Modifier</button>
-        <button className="pet sec" onClick={() => basculer(a)}>{a.actif ? 'Retirer' : 'Réactiver'}</button></span></div>)}</div>
+        <button className="pet sec" onClick={() => basculer(a)}>{a.actif ? 'Retirer' : 'Réactiver'}</button></span></div>)}
+      {!liste.length && <Vide icone="recherche" titre="Aucun article trouvé" texte="Essayez un autre mot, ou créez l’article avec « Nouvel article »." />}</div>
   </>
 }

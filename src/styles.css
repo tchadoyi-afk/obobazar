@@ -132,5 +132,139 @@ nav .pastille-nav{position:absolute;top:3px;right:12px;min-width:17px;height:17p
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 .lien-wa{display:block;margin-top:10px;text-decoration:none}
-nav{overflow-x:auto}
-nav button{flex:0 0 auto;min-width:68px}
+
+/* =====================================================================
+   Ergonomie : navigation, recherche, grille d'articles, tiroirs, états vides
+   ===================================================================== */
+
+/* En-tête : se range quand on descend dans une liste, revient quand on remonte */
+header{transition:transform .32s var(--fluide)}
+header.cache{transform:translateY(-100%)}
+
+/* Dock : 5 entrées maximum, pastille groupée sur « Plus » */
+nav{justify-content:space-around;overflow:visible}
+nav button{flex:1 1 0;min-width:0;min-height:56px;font-size:10.5px;padding:8px 2px}
+nav button .lib{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Zones tactiles : 44 px minimum */
+button.pet{padding:10px 14px;font-size:14px;min-height:44px}
+.onglets button{min-height:44px}
+input[type=file]{padding:12px;min-height:48px}
+.ligne.cliquable{cursor:pointer;min-height:56px}
+.ligne.cliquable:active{background:#f3f6fb}
+
+/* Recherche + chips de catégorie */
+.filtre{background:var(--blanc);border-radius:var(--r-carte);padding:12px;margin-bottom:14px;box-shadow:var(--ombre-1)}
+.champ-recherche{position:relative}
+.champ-recherche svg{position:absolute;left:12px;top:50%;width:20px;height:20px;transform:translateY(-50%);color:var(--gris);pointer-events:none}
+.champ-recherche input{padding-left:40px}
+.chips{display:flex;gap:8px;margin-top:10px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.chips::-webkit-scrollbar{display:none}
+button.chip{flex:none;min-height:40px;padding:8px 16px;font-size:14px;border-radius:99px;background:#e8eef6;color:var(--etat);box-shadow:none}
+button.chip.actif{background:var(--etat);color:#fff;box-shadow:0 4px 12px rgba(30,58,95,.28)}
+
+/* Grille d'articles à toucher (Vendre) */
+.grille-art{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media (min-width:560px){.grille-art{grid-template-columns:repeat(3,1fr)}}
+button.carte-art{display:flex;flex-direction:column;gap:6px;align-items:stretch;text-align:left;padding:8px;border-radius:16px;
+  background:#fff;color:var(--texte);border:1.5px solid var(--trait);box-shadow:var(--ombre-1);font-size:14px;font-weight:700;position:relative}
+button.carte-art:active{transform:scale(.97)}
+button.carte-art small{display:block;font-weight:500;color:var(--gris);font-size:12.5px;line-height:1.25;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em}
+button.carte-art .qte{position:absolute;top:14px;right:14px;min-width:34px;padding:3px 8px;font-size:12.5px;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.ph{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;background:#e2e8f0;display:block}
+.vide-ph{display:grid;place-items:center;font-size:34px;color:#94a3b8}
+.choisi{display:flex;gap:12px;align-items:center;padding:10px;border-radius:16px;background:#f3f6fb;border:1.5px solid var(--laiton)}
+.choisi .corps{flex:1;min-width:0;font-weight:700}
+.choisi small{display:block;color:var(--gris);font-weight:500}
+
+/* Quantité − / + */
+.pas{display:flex;gap:10px;align-items:stretch}
+.pas button{flex:none;width:52px;font-size:24px;line-height:1;padding:0}
+.pas input{text-align:center;font-weight:800;font-size:20px;flex:1;min-width:0}
+
+/* États vides */
+.vide{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:26px 16px;color:var(--gris)}
+.vide svg{width:44px;height:44px;color:#b4c2d6;margin-bottom:4px}
+.vide b{color:var(--texte);font-size:15px}
+.vide p{margin:0;font-size:13.5px;max-width:300px;line-height:1.45}
+
+/* Bouton d'action : indicateur de chargement */
+.spin{display:inline-block;width:16px;height:16px;margin-right:9px;vertical-align:-3px;border-radius:50%;
+  border:2.5px solid currentColor;border-right-color:transparent;animation:tourne .7s linear infinite}
+@keyframes tourne{to{transform:rotate(360deg)}}
+button.occ{cursor:progress}
+
+/* Tiroir du bas : confirmations et menu Plus */
+.feuille-fond{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:rgba(11,27,51,.55);
+  backdrop-filter:blur(2px);animation:fondu .22s ease both}
+.feuille{width:min(100%,640px);max-height:88vh;overflow-y:auto;background:var(--blanc);border-radius:26px 26px 0 0;
+  padding:8px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(11,27,51,.3);animation:monte .34s var(--fluide) both}
+.feuille h3{font-size:18px;margin:2px 0 12px}
+.poignee{width:44px;height:5px;border-radius:3px;background:#cbd5e1;margin:6px auto 12px}
+.actions-feuille{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.actions-feuille button{width:100%}
+@keyframes monte{from{transform:translateY(100%)}to{transform:none}}
+@keyframes fondu{from{opacity:0}to{opacity:1}}
+.tuiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+button.tuile{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;min-height:84px;padding:14px 6px;
+  background:#f3f6fb;color:var(--etat);box-shadow:none;font-size:13px;border:1.5px solid var(--trait);border-radius:16px}
+button.tuile.actif{background:linear-gradient(180deg,var(--laiton2),var(--laiton));color:var(--encre);border-color:transparent}
+button.tuile svg{width:26px;height:26px}
+button.tuile .pastille-nav{position:absolute;top:6px;right:10px;min-width:19px;height:19px;border-radius:10px;background:var(--danger);color:#fff;font-size:11px;display:grid;place-items:center;padding:0 5px}
+
+/* Bouton retour pleine largeur */
+button.retour{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;background:#e8eef6;color:var(--etat);box-shadow:none}
+button.retour svg{width:20px;height:20px}
+
+/* WhatsApp */
+.btn-wa,button.wa{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:12px 16px;border-radius:var(--r-champ);
+  background:linear-gradient(180deg,#2bc168,#1a9a50);color:#fff;font-weight:700;font-size:15px;text-decoration:none;border:0;
+  box-shadow:0 6px 14px rgba(26,154,80,.32);width:100%}
+.btn-wa svg,button.wa svg{width:20px;height:20px}
+.btn-wa.petit{width:auto;min-height:44px;padding:8px 14px;font-size:14px;display:inline-flex;margin-top:6px}
+
+/* Vente enregistrée */
+.succes{text-align:center;padding:10px 4px}
+.succes .gros-coche{width:64px;height:64px;border-radius:50%;background:var(--ok);display:grid;place-items:center;margin:4px auto 12px;animation:pop .45s var(--ressort)}
+.succes .gros-coche svg{width:34px;height:34px}
+.succes h3{margin-bottom:4px}
+.succes .actions{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+
+/* Historique : séparateurs de jour */
+.jour{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:12px 2px 6px;margin-top:6px;border-bottom:2px solid var(--trait);
+  font-size:13px;font-weight:800;color:var(--etat);text-transform:capitalize}
+.jour:first-child{margin-top:0;padding-top:0}
+.jour small{font-weight:600;color:var(--gris);text-transform:none}
+
+/* Réception regroupée */
+.ligne-rec{display:flex;flex-direction:column;gap:10px;padding:12px 0;border-bottom:1px solid var(--trait)}
+.ligne-rec .haut{display:flex;gap:12px;align-items:center}
+.ligne-rec .bas{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.ligne-rec .corps{flex:1;min-width:0;font-weight:700;font-size:14.5px}
+.ligne-rec small{display:block;color:var(--gris);font-weight:500;font-size:12.5px}
+.ligne-rec .pas button{width:42px;font-size:20px}
+.ligne-rec .pas input{font-size:17px;width:56px;flex:none;padding:8px 4px}
+.ligne-rec .pas{flex:1;justify-content:flex-end}
+.ligne-rec .bas>button{flex:none}
+
+/* Mon compte : reste à verser en grand + barre de répartition */
+.repartition{display:flex;height:12px;border-radius:7px;overflow:hidden;background:#ffffff26;margin-top:16px}
+.repartition i{display:block;height:100%;transition:width .6s var(--fluide)}
+.repartition .v{background:#4ade80}.repartition .a{background:var(--laiton2)}
+.legende{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:12px;color:#ffffffcc;font-weight:600}
+.legende span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:#ffffff59}
+.legende .v::before{background:#4ade80}.legende .a::before{background:var(--laiton2)}
+
+/* Petits écrans : indicateurs sur deux colonnes, chiffres plus lisibles */
+@media (max-width:400px){
+  .grille{grid-template-columns:repeat(2,1fr)}
+  .kpi{padding:14px}.kpi b{font-size:20px}
+  .kpi:nth-child(3){grid-column:1/-1}
+  nav button{font-size:10.5px}
+}
+
+/* Bandeau d'action (touchable) */
+button.bandeau-action{display:block;width:100%;text-align:left;margin:0 0 12px;min-height:48px;padding:12px 14px;border-radius:14px;
+  background:#fef3c7;color:#8a5a00;font-size:14px;box-shadow:none;border:1.5px solid #f3d98a}
+.photo-x{position:absolute;top:4px;right:4px;width:36px;height:36px;padding:0;border-radius:50%;font-size:20px;line-height:1}

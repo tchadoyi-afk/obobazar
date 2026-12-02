@@ -36,3 +36,22 @@ export function sept_jours(ventes) {
   for (let i = 6; i >= 0; i--) { const d = ajouter(j, -i); out.push({ label: d.toLocaleDateString('fr-FR', { weekday: 'narrow' }), ca: caEntre(ventes, d, ajouter(d, 1)), auj: i === 0 }) }
   return out
 }
+
+// Lien WhatsApp du reçu client. Numéro local à 8 chiffres : indicatif du Togo (228) ajouté.
+export function urlRecu({ tel, nom, qte, article, total }) {
+  let n = String(tel || '').replace(/\D/g, '').replace(/^00/, '')
+  if (n.length === 8) n = '228' + n
+  const texte = `Bonjour${nom ? ' ' + nom : ''}, merci pour votre achat : ${qte} × ${article} — ${fcfa(total)}. ObObazaR`
+  return 'https://wa.me/' + n + '?text=' + encodeURIComponent(texte)
+}
+
+// Recherche et catégories d'articles (utilisées partout : vendre, stock, central, catalogue).
+export const categoriesDe = (articles) => [...new Set(articles.map((a) => a.categorie).filter(Boolean))].sort()
+export const filtrer = (articles, q, cat) => {
+  const mot = (q || '').trim().toLowerCase()
+  return articles.filter((a) => (!cat || a.categorie === cat) && (!mot || `${a.reference} ${a.designation} ${a.categorie || ''} ${a.description || ''}`.toLowerCase().includes(mot)))
+}
+
+// Regroupement par jour (« mardi 2 déc. ») pour les listes de ventes.
+export const jourLong = (d) => new Date(d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' })
+export const cleJour = (d) => { const x = new Date(d); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate() }

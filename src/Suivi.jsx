@@ -12,17 +12,21 @@ const nomArt = (s, id) => { const a = s.articles.find((x) => x.id === id); retur
 
 /* ---------- Classement (visible par tous, sans commission) ---------- */
 export function Classement({ s }) {
-  const liste = s.classement || []
+  const [general, setGeneral] = useState(false)
+  const liste = (general ? s.classementTotal : s.classement) || []
   const max = Math.max(1, ...liste.map((x) => Number(x.ca)))
   const mois = new Date().toLocaleDateString('fr-FR', { month: 'long' })
-  return <div className="carte"><h3>Classement de {mois}</h3>
+  return <div className="carte"><h3>{general ? 'Classement général' : `Classement de ${mois}`}</h3>
+    <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+      {[[false, 'Ce mois-ci'], [true, 'Général']].map(([v, l]) => <button key={l} type="button" className={general === v ? '' : 'sec'} style={{ flex: 1 }} onClick={() => setGeneral(v)}>{l}</button>)}
+    </div>
     {liste.map((x, i) => <div className="ligne" key={x.vendeur_id} style={{ display: 'block' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
         <span><b>{i + 1}.</b> {x.nom}{x.vendeur_id === s.profil.id ? ' (vous)' : ''}<small>{x.nb_ventes} vente(s) · {x.pieces} article(s)</small></span>
         <b>{fcfa(x.ca)}</b></div>
       <div style={{ height: 6, borderRadius: 3, background: '#e2e8f0', marginTop: 6 }}><div style={{ height: 6, borderRadius: 3, background: i === 0 ? '#C9A24B' : '#1E3A5F', width: (Number(x.ca) / max) * 100 + '%', transition: 'width .6s' }} /></div>
     </div>)}
-    {!liste.length && <small>Pas encore de ventes ce mois-ci.</small>}
+    {!liste.length && <small>{general ? 'Pas encore de ventes.' : 'Pas encore de ventes ce mois-ci.'}</small>}
   </div>
 }
 

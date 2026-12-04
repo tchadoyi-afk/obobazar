@@ -16,11 +16,11 @@ export const uuid = () =>
     return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16)
   })
 
-export async function inscription({ nom, prenom, telephone, motdepasse }) {
+export async function inscription({ nom, prenom, telephone, email, motdepasse }) {
   const r = await fetch(`${URL_API}/functions/v1/inscription`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: CLE },
-    body: JSON.stringify({ nom, prenom, telephone, motdepasse })
+    body: JSON.stringify({ nom, prenom, telephone, email, motdepasse })
   })
   const j = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(j.erreur || j.error || j.message || 'Inscription impossible')

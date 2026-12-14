@@ -268,3 +268,13 @@ button.retour svg{width:20px;height:20px}
 button.bandeau-action{display:block;width:100%;text-align:left;margin:0 0 12px;min-height:48px;padding:12px 14px;border-radius:14px;
   background:#fef3c7;color:#8a5a00;font-size:14px;box-shadow:none;border:1.5px solid #f3d98a}
 .photo-x{position:absolute;top:4px;right:4px;width:36px;height:36px;padding:0;border-radius:50%;font-size:20px;line-height:1}
+
+/* ---------- Vente simplifiée ---------- */
+.resume-jour{display:flex;align-items:baseline;gap:12px;justify-content:space-between;margin:0 0 12px;padding:12px 16px;border-radius:16px;background:linear-gradient(135deg,#fff,#f3ecd9);font-size:15px}
+.resume-jour span{color:var(--gris);font-weight:600;flex:1}
+.resume-jour b{font-weight:800;color:var(--encre)}
+.aide{display:block;margin:-6px 0 4px;color:var(--gris);font-weight:600;font-size:14px}
+input.prix-grand{font-size:28px;font-weight:800;text-align:center;min-height:62px}
+.lien-client{display:block;width:100%;margin-top:14px;background:#e8eef6;color:var(--etat);box-shadow:none;font-size:15px;min-height:48px}
+.bloc-client{display:grid;gap:8px;margin-top:14px}
+.gros-bouton{min-height:60px;font-size:19px;margin-top:10px}

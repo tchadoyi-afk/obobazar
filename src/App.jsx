@@ -93,20 +93,21 @@ const stocksVente = (s) => { const ids = s.membres.filter((m) => m.user_id === s
 function Accueil({ s, aller }) {
   const mes = mesStocks(s).map((x) => x.id)
   const ventes = s.ventes.filter((v) => s.profil.role !== 'vendeur' || mes.includes(v.stock_id) || v.vendeur_id === s.profil.id)
-  const att = mouvementsEnAttenteReception(s).filter((m) => mes.includes(m.stock_dest))
   return <>
-    {att.length > 0 && <button className="bandeau-action" onClick={() => aller('reception')}>{att.length} réception(s) à confirmer — toucher pour ouvrir</button>}
     <Kpis ventes={s.profil.role === 'vendeur' ? s.ventes.filter((v) => v.vendeur_id === s.profil.id) : ventes} titre="Mes ventes" />
   </>
 }
-function MonStock({ s }) {
+function MesVentes({ s, aller }) { return <><Accueil s={s} aller={aller} /><Historique s={s} /></> }
+function MonStock({ s, aller }) {
   const [rech, setRech] = useState(''); const [cat, setCat] = useState('')
   const stocks = mesStocks(s)
   const actifs = s.articles.filter((a) => a.actif)
   const lignes = (st) => filtrer(actifs, rech, cat).map((a) => ({ a, q: soldeLocal(s, st.id, a.id) })).filter((x) => x.q !== 0).sort((x, y) => x.q - y.q)
   if (!stocks.length) return <div className="carte"><Vide icone="stock" titre="Aucun stock attribué" texte="Le propriétaire doit d’abord valider votre compte et vous attribuer un stock." /></div>
   const filtre = rech || cat
+  const attente = mouvementsEnAttenteReception(s).filter((m) => stocks.some((x) => x.id === m.stock_dest))
   return <>
+    {attente.length > 0 && <button className="bandeau-action" onClick={() => aller('reception')}>{attente.length} réception(s) à confirmer — toucher pour ouvrir</button>}
     <Filtre q={rech} setQ={setRech} cat={cat} setCat={setCat} categories={categoriesDe(actifs)} />
     {stocks.map((st) => { const l = lignes(st); const pieces = l.reduce((t, x) => t + x.q, 0)
       return <div className="carte" key={st.id}><h3>{st.nom}</h3>
@@ -116,79 +117,94 @@ function MonStock({ s }) {
           ? <Vide icone="recherche" titre="Aucun résultat" texte="Essayez un autre mot ou choisissez « Tout »." />
           : <Vide icone="stock" titre="Ce stock est vide" texte="Demandez à la gérante de vous distribuer des articles. Ils apparaîtront ici après votre confirmation de réception." />)}
       </div> })}
+    {s.profil.role === 'vendeur' && <button type="button" className="sec" style={{ width: '100%' }} onClick={() => aller('catalogue')}>Voir tout le catalogue</button>}
   </>
 }
 const Coche = () => <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-function Vendre({ s }) {
+function Vendre({ s, aller }) {
   const stocks = stocksVente(s)
   const [stock, setStock] = useState(stocks[0]?.id || '')
   const [art, setArt] = useState(''); const [q, setQ] = useState('1'); const [prix, setPrix] = useState('')
-  const [cn, setCn] = useState(''); const [ct, setCt] = useState(''); const [cv, setCv] = useState('')
+  const [cn, setCn] = useState(''); const [ct, setCt] = useState(''); const [cv, setCv] = useState(''); const [client, setClient] = useState(false)
   const [msg, setMsg] = useState(null); const [rech, setRech] = useState(''); const [cat, setCat] = useState('')
-  const [fait, setFait] = useState(null); const [conf, demander] = useConfirmation()
+  const [fait, setFait] = useState(null)
   const a = s.articles.find((x) => x.id === art)
   const dispo = s.articles.filter((x) => x.actif && x.prix_minimum != null && soldeLocal(s, stock, x.id) > 0)
-  useEffect(() => { if (a) { setPrix(String(a.prix_minimum)); setQ('1') } }, [art])
+  // Les articles que la personne vend le plus souvent viennent en premier.
+  const compte = {}; s.ventes.forEach((v) => { if (v.vendeur_id === s.profil.id) compte[v.article_id] = (compte[v.article_id] || 0) + v.quantite })
+  const tries = [...filtrer(dispo, rech, cat)].sort((x, y) => (compte[y.id] || 0) - (compte[x.id] || 0) || (x.reference < y.reference ? -1 : 1))
+  useEffect(() => { if (a) { setPrix(String(a.prix_minimum)); setQ('1'); setMsg(null) } }, [art])
   useEffect(() => { if (!stock && stocks[0]) setStock(stocks[0].id) }, [stocks.length])
-  if (!stocks.length) return <div className="carte"><Vide icone="vendre" titre="Aucun stock pour vendre" texte="Aucun stock ne vous est attribué pour le moment. Prévenez le propriétaire." /></div>
+  const mes = mesStocks(s).map((x) => x.id)
+  const att = mouvementsEnAttenteReception(s).filter((m) => mes.includes(m.stock_dest))
+  const auj = cleJour(new Date().toISOString())
+  const duJour = s.ventes.filter((v) => v.vendeur_id === s.profil.id && cleJour(v.vendu_le) === auj)
+  if (!stocks.length) return <><div className="carte"><Vide icone="vendre" titre="Aucun stock pour vendre" texte="Aucun stock ne vous est attribué pour le moment. Prévenez le propriétaire." /></div></>
   const max = a ? soldeLocal(s, stock, a.id) : 0
   const libelle = a ? `${a.reference} · ${a.designation}` : ''
+  const fermer = () => { setArt(''); setClient(false); setCn(''); setCt(''); setCv(''); setMsg(null) }
 
-  async function enregistrer() {
+  async function enregistrer(e) {
+    e?.preventDefault(); setMsg(null)
+    if (!(Number(prix) >= Number(a.prix_minimum))) return setMsg({ ok: false, t: `Le prix ne peut pas être sous ${fcfa(a.prix_minimum)}` })
+    if (!(Number(q) >= 1) || Number(q) > max) return setMsg({ ok: false, t: `Quantité impossible : il en reste ${max}` })
+    const total = Number(q) * Number(prix)
     await ajouterOp('vente', { p_stock: stock, p_article: art, p_quantite: Number(q), p_prix: Number(prix), p_client_nom: cn || null, p_client_telephone: ct || null, p_client_ville: cv || null, p_vendu_le: new Date().toISOString() })
-    setFait({ total: Number(q) * Number(prix), qte: Number(q), article: libelle, nom: cn, tel: ct, hors: !navigator.onLine })
-    notifier('Vente enregistrée · ' + fcfa(q * prix))
-    setMsg(null); setArt(''); setQ('1'); setCn(''); setCt(''); setCv(''); setRech('')
-  }
-  function verifier(e) {
-    e.preventDefault(); setMsg(null)
-    if (Number(prix) < Number(a.prix_minimum)) return setMsg({ ok: false, t: `Prix minimum : ${fcfa(a.prix_minimum)}` })
-    if (Number(q) < 1 || Number(q) > max) return setMsg({ ok: false, t: `Quantité impossible : il en reste ${max}` })
-    demander({
-      titre: 'Confirmer la vente',
-      entete: <div className="choisi" style={{ marginBottom: 12 }}><Photo a={a} taille={60} /><div className="corps">{libelle}<small>{stocks.find((x) => x.id === stock)?.nom}</small></div></div>,
-      lignes: [['Quantité', String(q)], ['Prix unitaire', fcfa(prix)], ...(cn ? [['Client', cn]] : []), ...(ct ? [['Téléphone', ct]] : [])],
-      total: ['Total à encaisser', fcfa(q * prix)], bouton: 'Enregistrer la vente', ok: enregistrer
-    })
+    notifier('Vente enregistrée · ' + fcfa(total))
+    if (ct) setFait({ total, qte: Number(q), article: libelle, nom: cn, tel: ct, hors: !navigator.onLine })
+    fermer(); setRech('')
   }
 
-  if (fait) return <><div className="carte succes">
+  if (fait) return <div className="carte succes">
     <div className="gros-coche"><Coche /></div>
     <h3>Vente enregistrée</h3>
     <p style={{ margin: '4px 0 0', color: 'var(--gris)', fontWeight: 600 }}>{fait.qte} × {fait.article}</p>
     <div className="gros" style={{ color: 'var(--encre)', marginTop: 8 }}>{Math.round(fait.total).toLocaleString('fr-FR')}<small>FCFA</small></div>
     {fait.hors && <div className="msg" style={{ background: '#fff4d6', color: '#8a5a00' }}>Enregistrée sur le téléphone : envoi automatique au retour du réseau.</div>}
     <div className="actions">
-      {fait.tel && <a className="btn-wa" target="_blank" rel="noreferrer" href={urlRecu({ tel: fait.tel, nom: fait.nom, qte: fait.qte, article: fait.article, total: fait.total })}><Icone nom="wa" />Envoyer le reçu à {fait.nom || 'ce client'}</a>}
-      <button className="or" onClick={() => setFait(null)}>Nouvelle vente</button>
-    </div></div>{conf}</>
+      <a className="btn-wa" target="_blank" rel="noreferrer" href={urlRecu({ tel: fait.tel, nom: fait.nom, qte: fait.qte, article: fait.article, total: fait.total })}><Icone nom="wa" />Envoyer le reçu à {fait.nom || 'ce client'}</a>
+      <button className="or" onClick={() => setFait(null)}>Vendre autre chose</button>
+    </div></div>
 
   return <>
-    <form className="carte" onSubmit={verifier}>
-      <h3>Nouvelle vente</h3>
-      {stocks.length > 1 && <><label>Vendre depuis</label><div className="chips" style={{ marginTop: 4 }}>{stocks.map((x) =>
-        <button type="button" key={x.id} className={'chip' + (stock === x.id ? ' actif' : '')} onClick={() => { setStock(x.id); setArt('') }}>{x.nom}</button>)}</div></>}
-      {!a && <>
-        <div style={{ marginTop: 12 }}><Filtre q={rech} setQ={setRech} cat={cat} setCat={setCat} categories={categoriesDe(dispo)} placeholder="Chercher un article à vendre…" /></div>
-        <div className="grille-art">{filtrer(dispo, rech, cat).map((x) => <button type="button" className="carte-art" key={x.id} onClick={() => setArt(x.id)}>
-          <PhotoCarree a={x} /><span className={'qte ' + (soldeLocal(s, stock, x.id) <= 3 ? 'bas' : '')}>{soldeLocal(s, stock, x.id)}</span>
-          <span>{x.reference}</span><small>{x.designation}</small></button>)}</div>
-        {!dispo.length && <Vide icone="stock" titre="Rien à vendre dans ce stock" texte="Ce stock est vide, ou les prix minimum ne sont pas encore fixés par le propriétaire." />}
-        {dispo.length > 0 && !filtrer(dispo, rech, cat).length && <Vide icone="recherche" titre="Aucun résultat" texte="Essayez un autre mot ou choisissez « Tout »." />}
-      </>}
-      {a && <>
-        <div className="choisi" style={{ marginTop: 12 }}><Photo a={a} taille={64} /><div className="corps">{libelle}<small>{a.description || 'Il en reste ' + max}</small></div>
-          <button type="button" className="pet sec" onClick={() => setArt('')}>Changer</button></div>
-        <label>Quantité (il en reste {max})</label><Pas valeur={q} setValeur={setQ} min={1} max={max} />
-        <label>Prix unitaire (minimum {fcfa(a.prix_minimum)})</label><input type="number" inputMode="numeric" min={a.prix_minimum} value={prix} onChange={(e) => setPrix(e.target.value)} required />
-        <label>Client (facultatif)</label><input placeholder="Nom" value={cn} onChange={(e) => setCn(e.target.value)} />
-        <input style={{ marginTop: 6 }} type="tel" inputMode="tel" placeholder="Téléphone (pour le reçu WhatsApp)" value={ct} onChange={(e) => setCt(e.target.value)} />
-        <input style={{ marginTop: 6 }} placeholder="Ville" value={cv} onChange={(e) => setCv(e.target.value)} />
-        <div className="total"><span>Total</span><b>{fcfa(q * prix)}</b></div>
+    {att.length > 0 && <button className="bandeau-action" onClick={() => aller('reception')}>{att.length} réception(s) à confirmer — toucher pour ouvrir</button>}
+    <div className="resume-jour"><span>Aujourd’hui</span><b>{duJour.length} vente(s)</b><b>{fcfa(duJour.reduce((n, v) => n + v.quantite * Number(v.prix_unitaire), 0))}</b></div>
+    <div className="carte">
+      <h3>Que vendez-vous ?</h3>
+      <small className="aide">Touchez l’article vendu.</small>
+      {stocks.length > 1 && <div className="chips" style={{ marginTop: 8 }}>{stocks.map((x) =>
+        <button type="button" key={x.id} className={'chip' + (stock === x.id ? ' actif' : '')} onClick={() => { setStock(x.id); fermer() }}>{x.nom}</button>)}</div>}
+      <div style={{ marginTop: 10 }}><Filtre q={rech} setQ={setRech} cat={cat} setCat={setCat} categories={categoriesDe(dispo)} placeholder="Chercher un article…" /></div>
+      <div className="grille-art">{tries.map((x) => <button type="button" className="carte-art" key={x.id} onClick={() => setArt(x.id)}>
+        <PhotoCarree a={x} /><span className={'qte ' + (soldeLocal(s, stock, x.id) <= 3 ? 'bas' : '')}>{soldeLocal(s, stock, x.id)}</span>
+        <span>{x.designation || x.reference}</span><small>{fcfa(x.prix_minimum)}</small></button>)}</div>
+      {!dispo.length && <Vide icone="stock" titre="Rien à vendre pour le moment" texte="Votre stock est vide, ou les prix ne sont pas encore fixés. Demandez des articles à la gérante." />}
+      {dispo.length > 0 && !tries.length && <Vide icone="recherche" titre="Aucun résultat" texte="Essayez un autre mot ou choisissez « Tout »." />}
+    </div>
+    {a && <Feuille titre="Vendre" fermer={fermer}>
+      <form onSubmit={(e) => e.preventDefault()}>
+        <div className="choisi"><Photo a={a} taille={64} /><div className="corps">{a.designation || a.reference}<small>{a.reference} · il en reste {max}</small></div></div>
+        <label>Combien d’exemplaires ?</label><Pas valeur={q} setValeur={setQ} min={1} max={max} />
+        <label>Prix de vente (une pièce)</label>
+        <input className="prix-grand" type="number" inputMode="numeric" min={a.prix_minimum} value={prix} onChange={(e) => setPrix(e.target.value)} required />
+        <div className="chips" style={{ marginTop: 8 }}>
+          <button type="button" className="chip" onClick={() => setPrix(String(a.prix_minimum))}>Prix de base {fcfa(a.prix_minimum)}</button>
+          <button type="button" className="chip" onClick={() => setPrix(String(Number(prix || a.prix_minimum) + 500))}>+ 500</button>
+          <button type="button" className="chip" onClick={() => setPrix(String(Number(prix || a.prix_minimum) + 1000))}>+ 1 000</button>
+        </div>
+        {!client
+          ? <button type="button" className="lien-client" onClick={() => setClient(true)}>+ Ajouter le client (pour envoyer le reçu WhatsApp)</button>
+          : <div className="bloc-client">
+              <input placeholder="Nom du client" value={cn} onChange={(e) => setCn(e.target.value)} />
+              <input type="tel" inputMode="tel" placeholder="Téléphone (reçu WhatsApp)" value={ct} onChange={(e) => setCt(e.target.value)} />
+              <input placeholder="Ville (facultatif)" value={cv} onChange={(e) => setCv(e.target.value)} />
+            </div>}
+        <div className="total"><span>Total à encaisser</span><b>{fcfa((Number(q) || 0) * (Number(prix) || 0))}</b></div>
         {msg && <div className={'msg ' + (msg.ok ? 'ok' : 'ko')}>{msg.t}</div>}
-        <button className="or" style={{ width: '100%', marginTop: 8 }}>Vérifier la vente</button>
-      </>}
-    </form>{conf}</>
+        <BoutonAction className="or gros-bouton" style={{ width: '100%' }} onClick={enregistrer}>Enregistrer la vente</BoutonAction>
+      </form>
+    </Feuille>}
+  </>
 }
 function Reception({ s }) {
   const mes = mesStocks(s).map((x) => x.id)
@@ -409,16 +425,16 @@ function StocksPartages({ s }) {
 /* ---------- Coque ---------- */
 // Cinq entrées au maximum dans le dock ; le reste est regroupé dans « Plus ».
 const ORGANISATION = {
-  vendeur: { dock: ['accueil', 'vendre', 'stock', 'versements'], plus: ['catalogue', 'reception', 'hist'] },
-  gerante: { dock: ['central', 'vendre', 'versements', 'gestion'], plus: ['articles', 'equipe', 'activite', 'stock', 'reception', 'hist'] },
+  vendeur: { dock: ['vendre', 'stock', 'accueil', 'versements'], plus: [] },
+  gerante: { dock: ['vendre', 'central', 'versements', 'gestion'], plus: ['articles', 'equipe', 'activite', 'stock', 'reception', 'hist'] },
   proprietaire: { dock: ['equipe', 'central', 'versements', 'gestion'], plus: ['activite', 'articles', 'comptes', 'prix', 'partages', 'stock', 'hist'] }
 }
 const LIBELLES = (role) => ({
-  accueil: 'Accueil', vendre: 'Vendre', stock: role === 'vendeur' ? 'Mon stock' : 'Stocks', versements: role === 'vendeur' ? 'Versement' : 'Versements',
+  accueil: 'Mes ventes', vendre: 'Vendre', stock: role === 'vendeur' ? 'Mon stock' : 'Stocks', versements: role === 'vendeur' ? 'Versement' : 'Versements',
   catalogue: 'Catalogue', reception: 'Réception', hist: role === 'vendeur' ? 'Historique' : 'Ventes', central: 'Central', gestion: 'Gestion',
   articles: 'Articles', equipe: role === 'gerante' ? 'Équipe' : 'Tableau', activite: 'Activité', comptes: 'Comptes', prix: 'Prix', partages: 'Partagés'
 })
-const VUES = { accueil: Accueil, vendre: Vendre, stock: MonStock, reception: Reception, hist: Historique, central: Central, gestion: Gestion, articles: Articles, equipe: Equipe, comptes: Comptes, prix: Prix, partages: StocksPartages, versements: Versements, activite: Activite, catalogue: Catalogue }
+const VUES = { accueil: MesVentes, vendre: Vendre, stock: MonStock, reception: Reception, hist: Historique, central: Central, gestion: Gestion, articles: Articles, equipe: Equipe, comptes: Comptes, prix: Prix, partages: StocksPartages, versements: Versements, activite: Activite, catalogue: Catalogue }
 
 function Application({ s }) {
   const role = s.profil.role
@@ -468,7 +484,7 @@ function Application({ s }) {
     <main><div className="page" key={t}><V s={s} aller={aller} /></div></main>
     <nav>
       {org.dock.map((k) => <button key={k} className={t === k ? 'actif' : ''} onClick={() => aller(k)}><Icone nom={icones[k]} /><span className="lib">{lib[k]}</span>{badges[k] > 0 && <span className="pastille-nav">{badges[k]}</span>}</button>)}
-      <button className={org.plus.includes(t) ? 'actif' : ''} onClick={() => setPlus(true)} aria-haspopup="dialog"><Icone nom="plus" /><span className="lib">{org.plus.includes(t) ? lib[t] : 'Plus'}</span>{badgePlus > 0 && <span className="pastille-nav">{badgePlus}</span>}</button>
+      {org.plus.length > 0 && <button className={org.plus.includes(t) ? 'actif' : ''} onClick={() => setPlus(true)} aria-haspopup="dialog"><Icone nom="plus" /><span className="lib">{org.plus.includes(t) ? lib[t] : 'Plus'}</span>{badgePlus > 0 && <span className="pastille-nav">{badgePlus}</span>}</button>}
     </nav>
     {plus && <Feuille titre="Plus" fermer={() => setPlus(false)}>
       <div className="tuiles">{org.plus.map((k) => <button key={k} className={'tuile' + (t === k ? ' actif' : '')} onClick={() => aller(k)}><Icone nom={icones[k]} />{lib[k]}{badges[k] > 0 && <span className="pastille-nav">{badges[k]}</span>}</button>)}</div>

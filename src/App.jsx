@@ -87,7 +87,16 @@ const mesStocks = (s) => {
 }
 
 // Stocks depuis lesquels la personne peut vendre (son stock individuel ou un stock partagé dont elle est membre) — vendeurs ET gérante.
-const stocksVente = (s) => { const ids = s.membres.filter((m) => m.user_id === s.profil?.id).map((m) => m.stock_id); return s.stocks.filter((x) => x.type !== 'central' && ids.includes(x.id)) }
+const stocksVente = (s) => {
+  const ids = s.membres.filter((m) => m.user_id === s.profil?.id).map((m) => m.stock_id)
+  const perso = s.stocks.filter((x) => x.type !== 'central' && ids.includes(x.id))
+  // La gérante vend directement depuis le stock central (ce qui n'est pas distribué aux vendeurs est son stock).
+  if (s.profil?.role === 'gerante') {
+    const central = s.stocks.filter((x) => x.type === 'central')
+    return [...central, ...perso.filter((x) => s.articles.some((a) => soldeLocal(s, x.id, a.id) > 0))]
+  }
+  return perso
+}
 
 /* ---------- Vendeur ---------- */
 function Accueil({ s, aller }) {

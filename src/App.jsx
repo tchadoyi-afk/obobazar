@@ -87,16 +87,10 @@ const mesStocks = (s) => {
 }
 
 // Stocks depuis lesquels la personne peut vendre (son stock individuel ou un stock partagé dont elle est membre) — vendeurs ET gérante.
-const stocksVente = (s) => {
-  const ids = s.membres.filter((m) => m.user_id === s.profil?.id).map((m) => m.stock_id)
-  const perso = s.stocks.filter((x) => x.type !== 'central' && ids.includes(x.id))
-  // La gérante vend directement depuis le stock central (ce qui n'est pas distribué aux vendeurs est son stock).
-  if (s.profil?.role === 'gerante') {
-    const central = s.stocks.filter((x) => x.type === 'central')
-    return [...central, ...perso.filter((x) => s.articles.some((a) => soldeLocal(s, x.id, a.id) > 0))]
-  }
-  return perso
-}
+const stocksVente = (s) => { const ids = s.membres.filter((m) => m.user_id === s.profil?.id).map((m) => m.stock_id); return s.stocks.filter((x) => x.type !== 'central' && ids.includes(x.id)) }
+
+// Règle : tout le stock appartient à la gérante (son stock individuel) ; elle le redistribue aux vendeurs.
+const stockGerante = (s) => { const g = s.profils.find((p) => p.role === 'gerante' && p.statut === 'valide'); const ids = g ? s.membres.filter((m) => m.user_id === g.id).map((m) => m.stock_id) : []; return s.stocks.find((x) => x.type === 'individuel' && ids.includes(x.id)) || s.stocks.find((x) => x.type === 'central') }
 
 /* ---------- Vendeur ---------- */
 function Accueil({ s, aller }) {
@@ -289,8 +283,8 @@ function Gestion({ s }) {
   const [mode, setMode] = useState('distribuer'); const [msg, appel] = useAppel(s)
   const [art, setArt] = useState(''); const [q, setQ] = useState(1); const [dest, setDest] = useState(''); const [note, setNote] = useState('')
   const [rech, setRech] = useState(''); const [cat, setCat] = useState(''); const [conf, demander] = useConfirmation()
-  const central = s.stocks.find((x) => x.type === 'central')
-  const autres = s.stocks.filter((x) => x.type !== 'central')
+  const central = stockGerante(s)
+  const autres = s.stocks.filter((x) => x.type !== 'central' && x.id !== central?.id)
   const src = mode === 'reprendre' ? dest : central?.id
   const dispo = art && src ? soldeLocal(s, src, art) : null
   const actifs = s.articles.filter((a) => a.actif)
@@ -314,8 +308,8 @@ function Gestion({ s }) {
       lignes: [['Article', a ? `${a.reference} · ${a.designation}` : '—'],
         mode === 'ajuster' ? ['Écart', (Number(q) > 0 ? '+' : '') + q] : ['Quantité', String(q)],
         ...(mode === 'distribuer' ? [['Vers', nomD || '—'], ['État', 'en transit jusqu’à la réception']] : []),
-        ...(mode === 'reprendre' ? [['Depuis', nomD || '—'], ['Vers', central?.nom || 'stock central']] : []),
-        ...(mode === 'entree' ? [['Vers', central?.nom || 'stock central']] : []),
+        ...(mode === 'reprendre' ? [['Depuis', nomD || '—'], ['Vers', central?.nom || 'stock de la gérante']] : []),
+        ...(mode === 'entree' ? [['Vers', central?.nom || 'stock de la gérante']] : []),
         ...(mode === 'ajuster' ? [['Stock', nomD || central?.nom || '—']] : []),
         ...(note ? [['Note', note]] : [])],
       bouton: VERBE[mode], ok: agir
@@ -343,7 +337,7 @@ function Gestion({ s }) {
 }
 function Central({ s }) {
   const [rech, setRech] = useState(''); const [cat, setCat] = useState('')
-  const central = s.stocks.find((x) => x.type === 'central')
+  const central = stockGerante(s)
   const transit = s.mouvements.filter((m) => m.statut === 'en_transit'); const ecarts = s.mouvements.filter((m) => m.statut === 'ecart')
   const qte = (a) => s.soldes.find((x) => x.stock_id === central?.id && x.article_id === a.id)?.quantite || 0
   const enStock = s.articles.filter((a) => qte(a))
@@ -360,7 +354,7 @@ function Central({ s }) {
       {liste.map((a) => { const q = qte(a); return <div className="ligne" key={a.id} style={{ alignItems: 'center' }}><Photo a={a} /><span style={{ flex: 1 }}>{a.reference}<small>{a.designation} · {a.categorie}</small></span><span className={'qte ' + (q <= 3 ? 'bas' : '')}>{q}</span></div> })}
       {!liste.length && (enStock.length
         ? <Vide icone="recherche" titre="Aucun résultat" texte="Essayez un autre mot ou choisissez « Tout »." />
-        : <Vide icone="central" titre="Le stock central est vide" texte="Ajoutez des articles dans « Gestion » (Entrée) quand une commande arrive." />)}</div>
+        : <Vide icone="central" titre="Le stock est vide" texte="Ajoutez des articles dans « Gestion » (Entrée) quand une commande arrive." />)}</div>
     {transit.length > 0 && <div className="carte"><h3>En transit</h3>{transit.map((m) => <div className="ligne" key={m.id}><span>{nomArt(s, m.article_id)} × {m.quantite}<small>→ {nomStock(s, m.stock_dest)} · {dateCourte(m.saisi_le)}</small></span><span className="pastille att">attente</span></div>)}</div>}
     {ecarts.length > 0 && <div className="carte"><h3>Écarts de réception</h3>{ecarts.map((m) => <div className="ligne" key={m.id}><span>{nomArt(s, m.article_id)}<small>envoyé {m.quantite}, reçu {m.quantite_recue} → {nomStock(s, m.stock_dest)}</small></span><span className="pastille ko">écart {m.quantite - (m.quantite_recue || 0)}</span></div>)}</div>}
     <div className="carte"><h3>Contrôle de cohérence</h3>
@@ -440,7 +434,7 @@ const ORGANISATION = {
 }
 const LIBELLES = (role) => ({
   accueil: 'Mes ventes', vendre: 'Vendre', stock: role === 'vendeur' ? 'Mon stock' : 'Stocks', versements: role === 'vendeur' ? 'Versement' : 'Versements',
-  catalogue: 'Catalogue', reception: 'Réception', hist: role === 'vendeur' ? 'Historique' : 'Ventes', central: 'Central', gestion: 'Gestion',
+  catalogue: 'Catalogue', reception: 'Réception', hist: role === 'vendeur' ? 'Historique' : 'Ventes', central: role === 'vendeur' ? 'Stock' : 'Stock', gestion: 'Gestion',
   articles: 'Articles', equipe: role === 'gerante' ? 'Équipe' : 'Tableau', activite: 'Activité', comptes: 'Comptes', prix: 'Prix', partages: 'Partagés'
 })
 const VUES = { accueil: MesVentes, vendre: Vendre, stock: MonStock, reception: Reception, hist: Historique, central: Central, gestion: Gestion, articles: Articles, equipe: Equipe, comptes: Comptes, prix: Prix, partages: StocksPartages, versements: Versements, activite: Activite, catalogue: Catalogue }

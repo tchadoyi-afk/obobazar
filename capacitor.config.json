@@ -2,5 +2,11 @@
   "appId": "app.obobazar",
   "appName": "ObObazaR",
   "webDir": "dist",
-  "android": { "allowMixedContent": false }
+  "android": {
+    "allowMixedContent": false
+  },
+  "server": {
+    "url": "https://tchadoyi-afk.github.io/obobazar/",
+    "cleartext": false
+  }
 }
